@@ -1,0 +1,268 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>VQ POS — Simple Retail Point of Sale</title>
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+
+<!-- ================= LOGIN OVERLAY ================= -->
+<div id="login-overlay" class="overlay">
+  <div class="login-card">
+    <div class="login-logo">🧾</div>
+    <h1>VQ POS</h1>
+    <p class="muted">Enter PIN to open the register</p>
+    <div id="pin-display" class="pin-display">••••</div>
+    <div class="pinpad">
+      <button onclick="pinPress('1')">1</button><button onclick="pinPress('2')">2</button><button onclick="pinPress('3')">3</button>
+      <button onclick="pinPress('4')">4</button><button onclick="pinPress('5')">5</button><button onclick="pinPress('6')">6</button>
+      <button onclick="pinPress('7')">7</button><button onclick="pinPress('8')">8</button><button onclick="pinPress('9')">9</button>
+      <button onclick="pinPress('C')" class="pin-clear">C</button><button onclick="pinPress('0')">0</button><button onclick="pinPress('⌫')" class="pin-clear">⌫</button>
+    </div>
+    <p id="login-msg" class="login-msg"></p>
+    <p class="muted tiny">Demo PINs — Owner: 1234 · Cashier: 1111<br>(change them in Settings → Users)</p>
+  </div>
+</div>
+
+<!-- ================= APP SHELL ================= -->
+<div id="app" class="hidden">
+  <header class="topbar">
+    <div class="brand">🧾 <span id="hdr-store">VQ POS</span></div>
+    <nav class="tabs">
+      <button id="tab-sale" class="tab active" onclick="showScreen('sale')">🛒 Sale</button>
+      <button id="tab-catalog" class="tab" onclick="showScreen('catalog')">📦 Catalog</button>
+      <button id="tab-reports" class="tab owner-only" onclick="showScreen('reports')">📊 Reports</button>
+      <button id="tab-settings" class="tab owner-only" onclick="showScreen('settings')">⚙️ Settings</button>
+    </nav>
+    <div class="topbar-right">
+      <span id="clock" class="clock"></span>
+      <span id="user-badge" class="user-badge"></span>
+      <button class="btn small" onclick="logout()">Logout</button>
+    </div>
+  </header>
+
+  <!-- ============ SALE SCREEN ============ -->
+  <section id="screen-sale" class="screen">
+    <div class="sale-layout">
+      <div class="tiles-pane">
+        <div class="tiles-toolbar">
+          <input id="tile-search" class="input" placeholder="🔍 Search products or SKU…" oninput="renderTiles()">
+          <div id="cat-tabs" class="cat-tabs"></div>
+        </div>
+        <div id="tile-grid" class="tile-grid"></div>
+      </div>
+      <aside class="cart-pane">
+        <div class="cart-customer">
+          <input id="cust-name" class="input" placeholder="Customer name (optional)">
+          <input id="cust-phone" class="input" placeholder="Phone (optional)">
+        </div>
+        <div id="cart-lines" class="cart-lines"></div>
+        <div class="cart-controls">
+          <div class="row">
+            <label>Bill discount</label>
+            <div class="seg">
+              <button id="disc-type-pct" class="seg-btn active" onclick="setBillDiscType('pct')">%</button>
+              <button id="disc-type-flat" class="seg-btn" onclick="setBillDiscType('flat')">₹</button>
+            </div>
+            <input id="bill-disc" class="input small" type="number" min="0" value="0" oninput="renderCart()">
+          </div>
+          <div class="row">
+            <label>GST mode</label>
+            <div class="seg">
+              <button id="tax-excl" class="seg-btn active" onclick="setTaxMode('exclusive')">Excl. GST</button>
+              <button id="tax-incl" class="seg-btn" onclick="setTaxMode('inclusive')">Incl. GST</button>
+            </div>
+          </div>
+        </div>
+        <div id="cart-totals" class="cart-totals"></div>
+        <div class="cart-actions">
+          <button class="btn danger-outline" onclick="clearCart()">Clear</button>
+          <button id="charge-btn" class="btn primary big" onclick="openCheckout()">Charge</button>
+        </div>
+      </aside>
+    </div>
+  </section>
+
+  <!-- ============ CATALOG SCREEN ============ -->
+  <section id="screen-catalog" class="screen hidden">
+    <div class="page">
+      <div class="page-head">
+        <h2>📦 Product Catalog</h2>
+        <div class="page-head-actions">
+          <input id="catalog-search" class="input" placeholder="🔍 Search…" oninput="renderCatalog()">
+          <button class="btn" onclick="exportCatalogCSV()">⬇ CSV</button>
+          <button class="btn" onclick="document.getElementById('catalog-import').click()">⬆ Import</button>
+          <input type="file" id="catalog-import" accept=".csv" class="hidden" onchange="importCatalogCSV(event)">
+          <button class="btn primary" onclick="openProductEditor()">＋ Add Product</button>
+        </div>
+      </div>
+      <div id="lowstock-banner" class="lowstock-banner hidden"></div>
+      <div class="table-wrap">
+        <table class="table">
+          <thead><tr><th>Name</th><th>SKU</th><th>Category</th><th>Price</th><th>GST %</th><th>Stock</th><th></th></tr></thead>
+          <tbody id="catalog-body"></tbody>
+        </table>
+      </div>
+    </div>
+  </section>
+
+  <!-- ============ REPORTS SCREEN ============ -->
+  <section id="screen-reports" class="screen hidden">
+    <div class="page">
+      <div class="page-head">
+        <h2>📊 Sales Reports</h2>
+        <div class="page-head-actions">
+          <input id="report-date" type="date" class="input" onchange="renderReports()">
+          <button class="btn" onclick="setReportDate('today')">Today</button>
+          <button class="btn" onclick="setReportDate('yesterday')">Yesterday</button>
+          <button class="btn" onclick="exportSalesCSV()">⬇ Sales CSV</button>
+        </div>
+      </div>
+      <div id="kpi-row" class="kpi-row"></div>
+      <div class="report-cols">
+        <div class="card">
+          <h3>Payment methods</h3>
+          <div id="pay-breakdown"></div>
+        </div>
+        <div class="card">
+          <h3>Top products</h3>
+          <div id="top-products"></div>
+        </div>
+        <div class="card">
+          <h3>GST collected by rate</h3>
+          <div id="gst-breakdown"></div>
+        </div>
+      </div>
+      <div class="card">
+        <h3>Sales history — <span id="history-date-label"></span></h3>
+        <div class="table-wrap">
+          <table class="table">
+            <thead><tr><th>Order</th><th>Time</th><th>Items</th><th>Payment</th><th>Customer</th><th>Total</th><th></th></tr></thead>
+            <tbody id="sales-history-body"></tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ============ SETTINGS SCREEN ============ -->
+  <section id="screen-settings" class="screen hidden">
+    <div class="page narrow">
+      <h2>⚙️ Settings</h2>
+      <div class="card">
+        <h3>Store details</h3>
+        <label>Store name</label><input id="set-store" class="input">
+        <label>Address</label><input id="set-address" class="input">
+        <label>Phone</label><input id="set-phone" class="input">
+        <label>GSTIN</label><input id="set-gstin" class="input" placeholder="e.g. 27ABCDE1234F1Z5">
+        <label>Currency symbol</label><input id="set-currency" class="input" maxlength="3">
+        <label>Default GST rate %</label><input id="set-defgst" type="number" min="0" max="100" class="input">
+        <button class="btn primary" onclick="saveSettings()">Save store settings</button>
+      </div>
+      <div class="card">
+        <h3>Users &amp; PINs</h3>
+        <label>Owner PIN</label><input id="set-pin-owner" class="input" maxlength="8" inputmode="numeric">
+        <label>Cashier PIN</label><input id="set-pin-cashier" class="input" maxlength="8" inputmode="numeric">
+        <button class="btn primary" onclick="savePins()">Save PINs</button>
+      </div>
+      <div class="card">
+        <h3>Data backup</h3>
+        <p class="muted">Everything is stored offline in this browser. Export a backup regularly.</p>
+        <div class="btn-row">
+          <button class="btn" onclick="exportBackupJSON()">⬇ Export backup (JSON)</button>
+          <button class="btn" onclick="document.getElementById('backup-import').click()">⬆ Restore backup</button>
+          <input type="file" id="backup-import" accept=".json" class="hidden" onchange="importBackupJSON(event)">
+          <button class="btn danger-outline" onclick="wipeAllData()">🗑 Wipe all data</button>
+        </div>
+      </div>
+    </div>
+  </section>
+</div>
+
+<!-- ================= CHECKOUT MODAL ================= -->
+<div id="checkout-modal" class="overlay hidden">
+  <div class="modal">
+    <div class="modal-head"><h2>Checkout</h2><button class="x" onclick="closeCheckout()">✕</button></div>
+    <div class="checkout-total">Total due <strong id="co-total">₹0.00</strong></div>
+    <div class="pay-tabs">
+      <button class="pay-tab active" onclick="setPayMethod('cash')">💵 Cash</button>
+      <button class="pay-tab" onclick="setPayMethod('card')">💳 Card</button>
+      <button class="pay-tab" onclick="setPayMethod('upi')">📱 UPI</button>
+      <button class="pay-tab" onclick="setPayMethod('split')">🔀 Split</button>
+    </div>
+
+    <div id="pay-cash" class="pay-pane">
+      <label>Amount tendered</label>
+      <input id="cash-tendered" type="number" min="0" class="input big" oninput="renderCashChange()">
+      <div class="denoms">
+        <button onclick="addDenom(10)">₹10</button><button onclick="addDenom(20)">₹20</button>
+        <button onclick="addDenom(50)">₹50</button><button onclick="addDenom(100)">₹100</button>
+        <button onclick="addDenom(200)">₹200</button><button onclick="addDenom(500)">₹500</button>
+        <button onclick="addDenom(2000)">₹2000</button>
+        <button onclick="exactCash()">Exact</button>
+      </div>
+      <div class="change-row">Change: <strong id="cash-change">₹0.00</strong></div>
+      <button class="btn primary big full" onclick="completeSale()">✅ Complete sale</button>
+    </div>
+
+    <div id="pay-card" class="pay-pane hidden">
+      <label>Card reference / last 4 digits (optional)</label>
+      <input id="card-ref" class="input" placeholder="e.g. **** 4821">
+      <p class="muted">Card payment is recorded in the register. No online processing — this app works fully offline.</p>
+      <button class="btn primary big full" onclick="completeSale()">✅ Record card payment</button>
+    </div>
+
+    <div id="pay-upi" class="pay-pane hidden">
+      <label>UPI reference / UTR (optional)</label>
+      <input id="upi-ref" class="input" placeholder="e.g. UTR 415288774512">
+      <p class="muted">UPI payment is recorded in the register. No online processing — this app works fully offline.</p>
+      <button class="btn primary big full" onclick="completeSale()">✅ Record UPI payment</button>
+    </div>
+
+    <div id="pay-split" class="pay-pane hidden">
+      <div id="split-rows"></div>
+      <button class="btn" onclick="addSplitRow()">＋ Add payment line</button>
+      <div class="change-row">Remaining: <strong id="split-remaining">₹0.00</strong></div>
+      <button class="btn primary big full" onclick="completeSale()">✅ Complete split payment</button>
+    </div>
+  </div>
+</div>
+
+<!-- ================= PRODUCT EDITOR MODAL ================= -->
+<div id="product-modal" class="overlay hidden">
+  <div class="modal">
+    <div class="modal-head"><h2 id="pm-title">Add product</h2><button class="x" onclick="closeProductEditor()">✕</button></div>
+    <input type="hidden" id="pm-id">
+    <label>Name *</label><input id="pm-name" class="input">
+    <label>SKU</label><input id="pm-sku" class="input" placeholder="auto if blank">
+    <label>Category</label><input id="pm-category" class="input" list="cat-datalist" placeholder="e.g. Grocery">
+    <datalist id="cat-datalist"></datalist>
+    <div class="two-col">
+      <div><label>Price (₹) *</label><input id="pm-price" type="number" min="0" step="0.01" class="input"></div>
+      <div><label>GST rate %</label><input id="pm-gst" type="number" min="0" max="100" step="0.01" class="input"></div>
+    </div>
+    <div class="two-col">
+      <div><label>Stock</label><input id="pm-stock" type="number" min="0" step="1" class="input"></div>
+      <div><label>Low-stock alert at</label><input id="pm-low" type="number" min="0" step="1" class="input"></div>
+    </div>
+    <button class="btn primary big full" onclick="saveProduct()">💾 Save product</button>
+  </div>
+</div>
+
+<!-- ================= RECEIPT MODAL ================= -->
+<div id="receipt-modal" class="overlay hidden">
+  <div class="modal">
+    <div class="modal-head"><h2>Receipt</h2><button class="x" onclick="closeReceipt()">✕</button></div>
+    <div id="receipt-print" class="receipt"></div>
+    <div class="btn-row no-print">
+      <button class="btn primary" onclick="printReceipt()">🖨 Print / PDF</button>
+      <button class="btn" onclick="newSaleAfterReceipt()">🧾 New sale</button>
+    </div>
+  </div>
+</div>
+
+<script src="app.js"></script>
+</body>
+</html>
