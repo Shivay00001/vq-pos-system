@@ -1,5 +1,7 @@
 # VQ POS — Simple Retail Point of Sale
 
+Built by [VisionQuantech](https://visionquantech.com) — AI agents, apps & tools for small businesses.
+
 Offline-first, single-page web app for small retail shops. Modeled on Square for Retail's UX:
 tile-grid sale screen, catalog, cart with discounts + GST, cash/card/UPI/split tendering,
 printable receipts, auto inventory decrement, and daily sales reports.
